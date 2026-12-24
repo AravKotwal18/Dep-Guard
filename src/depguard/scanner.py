@@ -99,6 +99,12 @@ def scan_file(
         logger.warning("Unable to read %s: %s", file_path, exc)
         return findings
 
+    is_env_file = (
+        file_path.name.lower() in SUPPORTED_FILENAMES
+        or file_path.name.lower().startswith(".env.")
+        or suffix == ".env"
+    )
+
     for line_no, line in enumerate(content.splitlines(), start=1):
         if len(line) > 4000:
             # Avoid catastrophic regex backtracking on minified single-line blobs.
@@ -106,6 +112,8 @@ def scan_file(
         is_comment = _is_comment_line(line, suffix)
         for rule in rules:
             if rule.skip_comments and is_comment:
+                continue
+            if rule.env_files_only and not is_env_file:
                 continue
             for match in rule.pattern.finditer(line):
                 if rule.secret_group and rule.secret_group in match.groupdict():

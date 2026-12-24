@@ -20,6 +20,7 @@ class DetectionRule:
     description: str
     secret_group: str | None = None
     skip_comments: bool = False
+    env_files_only: bool = False
 
 
 _PLACEHOLDER_PATTERNS: list[re.Pattern[str]] = [
@@ -117,6 +118,7 @@ SECRET_RULES: tuple[DetectionRule, ...] = (
         ),
         description="Potential credential or secret value defined in an environment file or config.",
         secret_group="secret",
+        env_files_only=True,
     ),
 )
 

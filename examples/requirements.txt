@@ -1,0 +1,4 @@
+# Intentionally outdated package pins for DepGuard demonstration only.
+# Do NOT install these versions in production environments.
+requests==2.19.0
+urllib3==1.24.1
