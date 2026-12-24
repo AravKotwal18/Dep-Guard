@@ -1,0 +1,5 @@
+# DepGuard ignore rules
+# Synthetic demo fixtures and test fixtures intentionally contain fake secrets/hashes.
+examples/
+tests/
+*.lock.bak

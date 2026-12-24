@@ -7,8 +7,10 @@ from pathlib import Path
 from typing import Iterable
 
 from depguard.config import DepGuardConfig
+from depguard.ignore import IgnoreMatcher
 from depguard.models import SourceFinding
 from depguard.patterns import ALL_RULES, DetectionRule, is_placeholder
+from depguard.redaction import redact_secret
 
 logger = logging.getLogger(__name__)
 
@@ -29,23 +31,6 @@ SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
 )
 
 SUPPORTED_FILENAMES: frozenset[str] = frozenset({".env", ".env.example", ".env.local"})
-
-DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset(
-    {
-        ".git",
-        ".venv",
-        "venv",
-        "node_modules",
-        "__pycache__",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-        ".depguard_cache",
-        "dist",
-        "build",
-        "egg-info",
-    }
-)
 
 
 def _is_supported_file(path: Path) -> bool:
@@ -70,22 +55,19 @@ def _is_comment_line(line: str, suffix: str) -> bool:
     return False
 
 
-def _mask_secret(value: str) -> str:
-    """Fallback minimal redaction before dedicated redaction module is wired."""
-    if len(value) <= 6:
-        return "***"
-    return f"{value[:3]}...{value[-2:]}"
-
-
-def iter_source_files(root: Path, *, max_file_size_bytes: int) -> Iterable[Path]:
-    """Yield supported source files under root while skipping generated directories."""
+def iter_source_files(
+    root: Path,
+    *,
+    max_file_size_bytes: int,
+    ignore_matcher: IgnoreMatcher | None = None,
+) -> Iterable[Path]:
+    """Yield supported source files under root while respecting ignore rules."""
+    matcher = ignore_matcher or IgnoreMatcher.from_root(root)
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        if any(
-            part in DEFAULT_IGNORED_DIRS or part.endswith(".egg-info")
-            for part in path.relative_to(root).parts[:-1]
-        ):
+        rel = path.relative_to(root)
+        if matcher.is_ignored(rel):
             continue
         if not _is_supported_file(path):
             continue
@@ -130,7 +112,7 @@ def scan_file(
                     raw_value = match.group(rule.secret_group)
                     if is_placeholder(raw_value):
                         continue
-                    evidence = _mask_secret(raw_value)
+                    evidence = redact_secret(raw_value, rule_id=rule.rule_id)
                 else:
                     evidence = match.group(0).strip()[:80]
 
@@ -157,6 +139,7 @@ def scan_repository(
     *,
     config: DepGuardConfig | None = None,
     rules: tuple[DetectionRule, ...] = ALL_RULES,
+    respect_ignore: bool = True,
 ) -> tuple[int, list[SourceFinding]]:
     """Recursively scan target repository and return (scanned_files, findings)."""
     cfg = config or DepGuardConfig()
@@ -166,11 +149,14 @@ def scan_repository(
     if root.is_file():
         return 1, scan_file(root, root=root.parent, rules=rules)
 
+    matcher = IgnoreMatcher.from_root(root, enabled=respect_ignore)
     scanned_files = 0
     findings: list[SourceFinding] = []
     seen: set[tuple[str, str, int, str]] = set()
 
-    for path in iter_source_files(root, max_file_size_bytes=cfg.max_file_size_bytes):
+    for path in iter_source_files(
+        root, max_file_size_bytes=cfg.max_file_size_bytes, ignore_matcher=matcher
+    ):
         scanned_files += 1
         for finding in scan_file(path, root=root, rules=rules):
             key = finding.dedup_key()
