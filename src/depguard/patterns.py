@@ -120,4 +120,50 @@ SECRET_RULES: tuple[DetectionRule, ...] = (
     ),
 )
 
-ALL_RULES: tuple[DetectionRule, ...] = SECRET_RULES
+WEAK_CRYPTO_RULES: tuple[DetectionRule, ...] = (
+    DetectionRule(
+        rule_id="CRYPTO001",
+        category="weak_crypto",
+        severity=Severity.MEDIUM,
+        confidence="medium",
+        pattern=re.compile(
+            r"""(?:\bhashlib\.md5\s*\(|\bhashlib\.new\s*\(\s*["']md5["']|\bcrypto\.createHash\s*\(\s*["']md5["']|\bMessageDigest\.getInstance\s*\(\s*["']MD5["']|\bmd5\.New\s*\(|\bmd5\.Sum\s*\()"""
+        ),
+        description=(
+            "MD5 hashing usage detected. MD5 is cryptographically broken for collision resistance; "
+            "it may still be acceptable for non-security checksums, so review usage context."
+        ),
+        skip_comments=True,
+    ),
+    DetectionRule(
+        rule_id="CRYPTO002",
+        category="weak_crypto",
+        severity=Severity.MEDIUM,
+        confidence="medium",
+        pattern=re.compile(
+            r"""(?:\bhashlib\.sha1\s*\(|\bhashlib\.new\s*\(\s*["']sha-?1["']|\bcrypto\.createHash\s*\(\s*["']sha1["']|\bMessageDigest\.getInstance\s*\(\s*["']SHA-?1["']|\bsha1\.New\s*\(|\bsha1\.Sum\s*\()""",
+            re.IGNORECASE,
+        ),
+        description=(
+            "SHA-1 hashing usage detected. SHA-1 is vulnerable to practical collision attacks and "
+            "should not be used for passwords, signatures, or integrity-critical security controls."
+        ),
+        skip_comments=True,
+    ),
+    DetectionRule(
+        rule_id="CRYPTO003",
+        category="weak_crypto",
+        severity=Severity.LOW,
+        confidence="low",
+        pattern=re.compile(
+            r"""(?:\bDES\.new\s*\(|\bRC4\.new\s*\(|\bARC4\.new\s*\(|\bCipher\.getInstance\s*\(\s*["'](?:DES|RC4|AES/ECB)[^"']*["'])"""
+        ),
+        description=(
+            "Legacy or weak cipher usage detected (DES, RC4, or ECB mode). "
+            "Prefer authenticated encryption such as AES-GCM or ChaCha20-Poly1305."
+        ),
+        skip_comments=True,
+    ),
+)
+
+ALL_RULES: tuple[DetectionRule, ...] = SECRET_RULES + WEAK_CRYPTO_RULES
