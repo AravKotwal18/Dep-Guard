@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# DepGuard runtime cache & generated reports
+.depguard_cache/
+report.json
+*.local.json
+
+# Environment overrides
+.env
